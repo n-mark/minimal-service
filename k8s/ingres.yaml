@@ -1,0 +1,27 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kuber-ingress
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: arch.homework
+      http:
+        paths:
+          - path: /()(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: kuber-service
+                port:
+                  number: 80
+
+          - path: /otusapp/nikita(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: kuber-service
+                port:
+                  number: 80

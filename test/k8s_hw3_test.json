@@ -1,0 +1,72 @@
+{
+  "info": {
+    "name": "Kubernetes Homework Collection",
+    "_postman_id": "b1c9c2a1-1111-2222-3333-abcdef123456",
+    "description": "Health check endpoints for k8s ingress homework",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health endpoint",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://arch.homework/health/",
+          "protocol": "http",
+          "host": ["arch", "homework"],
+          "path": ["health", ""]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('Response contains OK', function () {",
+              "    const json = pm.response.json();",
+              "    pm.expect(json.status).to.eql('OK');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Extra route",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://arch.homework/otusapp/nikita/health/",
+          "protocol": "http",
+          "host": ["arch", "homework"],
+          "path": ["otusapp", "nikita", "health", ""]
+        }
+      },
+      "response": [],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('Response contains OK', function () {",
+              "    const json = pm.response.json();",
+              "    pm.expect(json.status).to.eql('OK');",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
