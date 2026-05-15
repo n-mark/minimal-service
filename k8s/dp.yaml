@@ -1,11 +1,12 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: kuber-deployment
+  name: user-service
+  namespace: otus
   labels:
-    app: kuber-app
+    app: user-service
 spec:
-  replicas: 3
+  replicas: 2
   minReadySeconds: 5
   strategy:
     type: RollingUpdate
@@ -14,28 +15,52 @@ spec:
       maxUnavailable: 1
   selector:
     matchLabels:
-      app: kuber-app
+      app: user-service
   template:
     metadata:
       labels:
-        app: kuber-app
+        app: user-service
     spec:
       containers:
-        - name: kuber-app
-          image: mblkuta/minimal-service:latest
+        - name: user-service
+          image: mblkuta/user-service:latest
           ports:
             - containerPort: 8000
-
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: user-service-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: user-service-config
+                  key: DB_PORT
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: user-service-config
+                  key: DB_NAME
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: user-service-secret
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: user-service-secret
+                  key: DB_PASSWORD
           livenessProbe:
             httpGet:
               path: /health
               port: 8000
-            initialDelaySeconds: 5
+            initialDelaySeconds: 10
             periodSeconds: 10
-
           readinessProbe:
             httpGet:
               path: /health
               port: 8000
-            initialDelaySeconds: 5
+            initialDelaySeconds: 10
             periodSeconds: 10
