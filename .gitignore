@@ -4,3 +4,4 @@ helm/**/charts/*/
 
 # Mac
 .DS_Store
+todo.txt

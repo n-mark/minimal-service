@@ -6,6 +6,7 @@ image:
   pullPolicy: Always
 
 service:
+  portName: http
   type: ClusterIP
   port: 80
   targetPort: 8000
@@ -17,6 +18,12 @@ ingress:
   annotations:
     nginx.ingress.kubernetes.io/rewrite-target: /$2
 
+servicemonitor:
+  enabled: true
+  port: http
+  path: /metrics
+  interval: 15s
+
 # PostgreSQL dependency (Bitnami)
 # Имя сервиса внутри кластера будет: <release>-postgresql
 postgresql:
@@ -25,6 +32,10 @@ postgresql:
     username: postgres
     password: password
     database: usersdb
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
   primary:
     persistence:
       enabled: true
@@ -32,10 +43,10 @@ postgresql:
     resources:
       requests:
         cpu: 100m
-        memory: 128Mi
-      limits:
-        cpu: 500m
         memory: 512Mi
+      limits:
+        cpu: 2000m
+        memory: 1Gi
 
 # Application configuration (stored in ConfigMap)
 # dbHost оставьте пустым — тогда он вычисляется автоматически

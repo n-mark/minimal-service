@@ -6,7 +6,10 @@ import (
 	"net/http"
 
 	"minimal-service/internal/handler"
+	"minimal-service/internal/prometheus"
 	"minimal-service/internal/repository"
+
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 // NewServer wires together all dependencies and returns a configured http.Handler.
@@ -19,8 +22,9 @@ func NewServer(db *sql.DB) http.Handler {
 	mux.HandleFunc("/health/", handler.HealthHandler)
 	mux.HandleFunc("/user", userHandler.Handle)
 	mux.HandleFunc("/user/", userHandler.Handle)
+	mux.HandleFunc("/metrics", promhttp.Handler().ServeHTTP)
 
-	return mux
+	return prometheus.MetricsMiddleware(mux)
 }
 
 // Run starts the HTTP server and blocks.

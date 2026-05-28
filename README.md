@@ -1,30 +1,35 @@
-# ДЗ 4: Инфраструктурные паттерны
+# ДЗ 5: Prometheus. Grafana
 
-## API
+## Дашборд Grafana
 
-| Метод    | Путь          | Описание             |
-|----------|---------------|----------------------|
-| `GET`    | `/health`     | Healthcheck          |
-| `POST`   | `/user`       | Создать пользователя |
-| `GET`    | `/user/{id}`  | Получить по ID       |
-| `PUT`    | `/user/{id}`  | Обновить по ID       |
-| `DELETE` | `/user/{id}`  | Удалить по ID        |
+![Дашборд Grafana](img/dashboard.png)
 
-### Пример тела запроса (POST / PUT)
+На скриншоте — графики метрик в момент стресс-тестирования сервиса
+(после 5–10 минут нагрузки).
 
-```json
-{
-  "username":  "johndoe",
-  "firstName": "John",
-  "lastName":  "Doe",
-  "email":     "john.doe@example.com",
-  "phone":     "+71234567890"
-}
-```
+---
+### JSON дашборд
+
+Дашборд Grafana в формате JSON находится в директории `grafana/`:
+
+- `grafana/user-service-dashboard.json` — общий дашборд со всеми панелями:
+  - метрики API сервиса (Latency p50/p95/p99/max, RPS, Error Rate);
+  - метрики nginx-ingress-controller (Latency, RPS, Error Rate);
+  - системные метрики Kubernetes (CPU и Memory подов приложения);
+  - метрики базы данных PostgreSQL (через postgres-exporter).
+
+### Алертинг
+
+В дашборде настроены алерты Grafana на:
+
+- Error Rate (количество 5xx ответов);
+- Latency (превышение p95/p99 порогов).
 
 ---
 
-## Предварительные требования
+## Инструкция по запуску
+
+### Предварительные требования
 
 ```bash
 # Установить ingress-nginx (если ещё не установлен)
@@ -36,149 +41,80 @@ helm upgrade --install ingress-nginx ingress-nginx \
 echo "$(minikube ip) arch.homework" | sudo tee -a /etc/hosts
 ```
 
----
+### Установка kube-prometheus-stack
 
-### 1. Установка PostgreSQL через Helm
+Prometheus, Grafana и Prometheus Operator (с CRD `ServiceMonitor`)
+ставятся одной командой из чарта `kube-prometheus-stack`:
 
 ```bash
-helm repo add bitnami https://charts.bitnami.com/bitnami
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm repo update
 
-helm install postgresql bitnami/postgresql \
-  --namespace otus --create-namespace \
-  -f helm/postgres-values.yaml
+helm upgrade --install prometheus prometheus-community/kube-prometheus-stack \
+  --namespace monitoring --create-namespace
 ```
 
-### 2. Ждём готовности PostgreSQL
+### Установка сервиса с метриками
 
-```bash
-# Ждём пока pod с postgres перейдёт в состояние Ready
-kubectl wait --for=condition=ready pod \
-  -l app.kubernetes.io/name=postgresql \
-  -n otus --timeout=120s
+Метрики приложения и PostgreSQL снимаются Prometheus'ом автоматически через
+`ServiceMonitor`. Для приложения он включён в чарте
+(`servicemonitor.enabled: true`), для PostgreSQL — через настройки Bitnami
+subchart прямо в `values.yaml`:
+
+```yaml
+postgresql:
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
 ```
 
-### 3. Применение манифестов
+Установка чарта:
 
 ```bash
-# Сначала — инфраструктурные ресурсы (нет зависимостей)
-kubectl apply -f k8s/namespace.yaml
-kubectl apply -f k8s/configmap.yaml
-kubectl apply -f k8s/secret.yaml
-
-# Запускаем Job миграции и ЯВНО ЖДЁМ её завершения
-# (без этого Deployment может стартовать до создания таблицы)
-kubectl apply -f k8s/migration-job.yaml
-kubectl wait --for=condition=complete job/user-service-migration \
-  -n otus --timeout=120s
-
-# Только после успешной миграции поднимаем приложение
-kubectl apply -f k8s/dp.yaml
-kubectl apply -f k8s/service.yaml
-kubectl apply -f k8s/ingres.yaml
-```
-
-### 4. Проверка деплоя
-
-```bash
-kubectl get pods -n otus
-kubectl get ingress -n otus
-```
-
-### 5. Запуск newman теста
-
-```bash
-newman run test/k8s_hw4_test.json
-```
-
-Ожидаемый вывод
-
-```bash
-User Service CRUD — OTUS Kubernetes HW
-
-→ Health check
-  GET http://arch.homework/health [200 OK, 148B, 108ms]
-  ✓  Status code is 200
-  ✓  Response contains status OK
-
-→ Create user
-  POST http://arch.homework/user [201 Created, 258B, 11ms]
-  ✓  Status code is 201
-  ✓  Response contains user id
-  ✓  Username matches
-
-→ Get user by id
-  GET http://arch.homework/user/1 [200 OK, 253B, 7ms]
-  ✓  Status code is 200
-  ✓  User id matches
-  ✓  Username is johndoe
-
-→ Update user
-  PUT http://arch.homework/user/1 [200 OK, 263B, 10ms]
-  ✓  Status code is 200
-  ✓  First name was updated
-  ✓  Email was updated
-
-→ Delete user
-  DELETE http://arch.homework/user/1 [200 OK, 159B, 9ms]
-  ✓  Status code is 200
-  ✓  Response contains deleted message
-
-→ Get deleted user — expect 404
-  GET http://arch.homework/user/1 [404 Not Found, 166B, 6ms]
-  ✓  Status code is 404
-  ✓  Response contains error field
-
-┌─────────────────────────┬───────────────────┬──────────────────┐
-│                         │          executed │           failed │
-├─────────────────────────┼───────────────────┼──────────────────┤
-│              iterations │                 1 │                0 │
-├─────────────────────────┼───────────────────┼──────────────────┤
-│                requests │                 6 │                0 │
-├─────────────────────────┼───────────────────┼──────────────────┤
-│            test-scripts │                 6 │                0 │
-├─────────────────────────┼───────────────────┼──────────────────┤
-│      prerequest-scripts │                 0 │                0 │
-├─────────────────────────┼───────────────────┼──────────────────┤
-│              assertions │                15 │                0 │
-├─────────────────────────┴───────────────────┴──────────────────┤
-│ total run duration: 230ms                                      │
-├────────────────────────────────────────────────────────────────┤
-│ total data received: 440B (approx)                             │
-├────────────────────────────────────────────────────────────────┤
-│ average response time: 25ms [min: 6ms, max: 108ms, s.d.: 37ms] │
-└────────────────────────────────────────────────────────────────┘
-```
-
----
-
-## Вариант 2 — Helm chart
-
-PostgreSQL подключён как **subchart-зависимость** (`dependencies` в `Chart.yaml`).
-Одна команда устанавливает и БД, и приложение. Helm сам запускает Job миграции
-(`pre-install,pre-upgrade` hook) и ждёт её завершения перед созданием Deployment.
-
-### Установка одной командой
-
-```bash
-# При первом запуске убедитесь, что зависимости загружены
-helm dependency build ./helm/user-service
-
-# Установить всё (PostgreSQL + миграция + user-service)
 helm install user-service ./helm/user-service \
   --namespace otus --create-namespace
 ```
 
-### Обновление
+### Доступ к Grafana
 
 ```bash
-helm upgrade user-service ./helm/user-service --namespace otus
+# Проброс порта для доступа к Grafana
+kubectl port-forward svc/prometheus-grafana 3000:80
+
+# URL для доступа
+# http://localhost:3000
+
+# Получение пароля администратора
+kubectl get secret prometheus-grafana \
+  -o jsonpath="{.data.admin-password}" | base64 --decode
 ```
 
-### Удаление
+### Подключение datasource в Grafana
+
+1. Перейдите в Grafana по адресу <http://localhost:3000>.
+2. В меню слева выберите **Connections → Data Sources**.
+3. Нажмите **Add data source** и выберите **Prometheus**.
+4. В поле URL укажите адрес сервиса Prometheus
+   (внутри кластера обычно `http://prometheus-operated:9090`
+   или `http://prometheus-server:80`).
+5. Нажмите **Save & Test**.
+
+### Импорт дашборда
+
+1. В меню Grafana выберите **Dashboards → New → Import**.
+2. Загрузите файл `grafana/user-service-dashboard.json`.
+3. Выберите ранее подключённый datasource Prometheus.
+
+---
+
+## Проверка работы
+
+После установки сервиса и запуска нагрузочного тестирования можно
+наблюдать метрики на дашборде Grafana.
+
+### Запуск тестов
 
 ```bash
-helm uninstall user-service --namespace otus
-# PVC PostgreSQL не удаляются автоматически — удалить вручную при необходимости
-kubectl delete pvc -l app.kubernetes.io/name=postgresql -n otus
+k6 run test/load-test.js --env BASE_URL=http://arch.homework
 ```
